@@ -26,24 +26,25 @@ This application provides a complete workflow automation solution built on top o
 
 ```
 camunda-workflow/
-├── src/main/
-│   ├── java/com/example/camunda/
-│   │   ├── controller/
-│   │   │   ├── ExpenseController.java
-│   │   │   └── LoanController.java
-│   │   ├── delegate/
-│   │   │   ├── VerifyApplicantDelegate.java
-│   │   │   └── DisburseLoanDelegate.java
-│   │   ├── dto/
-│   │   │   └── ExpenseRequest.java
-│   │   └── CamundaWorkflowApplication.java
-│   ├── resources/
-│   │   ├── application.yml
-│   │   └── processes/
-│   │       ├── expense-approval-process.bpmn
-│   │       ├── loan-approval-gateway.bpmn
-│   │      
-├── pom.xml                 
+├── src/main/java/io/github/gowtham/camunda_workflow/
+│   ├── CamundaWorkflowApplication.java       # Spring Boot main application
+│   ├── controller/
+│   │   ├── ExpenseController.java            # Expense workflow REST API
+│   │   └── LoanController.java               # Loan workflow REST API
+│   ├── delegate/
+│   │   ├── VerifyApplicantDelegate.java      # Loan applicant verification
+│   │   └── DisburseLoanDelegate.java         # Loan disbursement service
+│   └── dto/
+│       └── ExpenseRequest.java               # Expense request data model
+├── src/main/resources/
+│   ├── application.yml                       # Application configuration
+│   └── processes/
+│       ├── expense-approval-process.bpmn     # Expense workflow definition
+│       ├── loan-approval-gateway.bpmn        # Loan workflow with gateway
+│       └── loan-approval.bpmn                # Enterprise loan approval flow
+├── target/                                   # Compiled output
+│   └── camunda-workflow-0.0.1-SNAPSHOT.jar  # Built JAR file
+└── pom.xml                 
                              
 ```
 
@@ -105,6 +106,31 @@ Start → Verify Applicant → Manager Approval → Approval Gateway → (Disbur
 **Process Variables:**
 - `name` (String): Applicant name
 - `approved` (Boolean): Approval decision flag
+
+---
+
+### 3. **Enterprise Loan Approval Process** (`loan-approval.bpmn`)
+
+**Flow:**
+```
+Start → Check Credit Score → Score Gateway → (Manual Review OR Auto Decline) → Approval Decision → (Approved OR Declined) → End
+```
+
+**Details:**
+- **Check Credit Score** (Service Task): Validates applicant credit score
+  - *Note: This references `${checkCreditDelegate}` which is not currently implemented*
+- **Score Gateway**: Conditional routing based on credit score
+  - If `creditScore > 600`: Routes to Manual Review
+  - If `creditScore ≤ 600`: Auto-declines the application
+- **Manual Loan Review** (User Task): Officer reviews and decides on approval
+- **Approval Decision Gateway**: Routes based on review decision
+- **End Events**: Loan Approved or Loan Declined
+
+**Process Variables:**
+- `creditScore` (Integer): Applicant credit score
+- `approved` (Boolean): Final approval decision
+
+**Note:** This is an alternative workflow that provides a more sophisticated loan approval process with automatic credit score validation. It is currently not activated by any REST endpoint. To use it, you would need to implement the `checkCreditDelegate` and create a REST controller endpoint to trigger this process with key `loan-approval-enterprise`.
 
 ---
 
@@ -473,6 +499,42 @@ public class CustomDelegate implements JavaDelegate {
 3. Create REST endpoint in appropriate controller
 4. Start process by key using `RuntimeService`
 
+### Activating the Enterprise Loan Process
+
+To use the Enterprise Loan Approval Process (`loan-approval-enterprise`), follow these steps:
+
+1. **Implement CheckCreditDelegate:**
+   ```java
+   @Component("checkCreditDelegate")
+   public class CheckCreditDelegate implements JavaDelegate {
+       @Override
+       public void execute(DelegateExecution execution) throws Exception {
+           String applicantName = (String) execution.getVariable("name");
+           // Add logic to fetch credit score from external system
+           int creditScore = 750; // Example score
+           execution.setVariable("creditScore", creditScore);
+           System.out.println("Credit score for " + applicantName + ": " + creditScore);
+       }
+   }
+   ```
+
+2. **Add endpoint to LoanController:**
+   ```java
+   @PostMapping("/enterprise-start")
+   public String startEnterpriseProcess(@RequestParam String name) {
+       runtimeService.startProcessInstanceByKey("loan-approval-enterprise", 
+           Map.of("name", name));
+       return "Enterprise Loan Process Started";
+   }
+   ```
+
+3. **Call the new endpoint:**
+   ```bash
+   curl -X POST "http://localhost:8080/loan/enterprise-start?name=Jane+Doe"
+   ```
+
+4. **Monitor in Camunda Cockpit** for the workflow execution
+
 ---
 
 ## 🐛 Troubleshooting
@@ -536,10 +598,34 @@ Unknown process definition key: 'process-key'
 
 ## 📝 Available BPMN Processes
 
-| Process ID | File | Description |
-|-----------|------|-------------|
-| `expense-approval-process` | expense-approval-process.bpmn | Multi-level expense approval with conditional routing |
-| `loan-process` | loan-approval-gateway.bpmn | Loan approval with verification and disbursement |
+| Process ID | File | Description | Status |
+|-----------|------|-------------|--------|
+| `expense-approval-process` | expense-approval-process.bpmn | Multi-level expense approval with conditional routing based on amount | Active |
+| `loan-process` | loan-approval-gateway.bpmn | Loan approval with verification and disbursement via delegates | Active |
+| `loan-approval-enterprise` | loan-approval.bpmn | Advanced loan approval with credit score check and manual review | Defined (Not actively triggered) |
+
+---
+
+## 🚧 Future Enhancements & Missing Implementations
+
+The following features are defined in the BPMN processes but not yet fully implemented:
+
+### Missing Delegates
+1. **`checkCreditDelegate`** - Referenced in `loan-approval.bpmn`
+   - Should validate credit scores and set `creditScore` variable
+   - Implementation location: `src/main/java/io/github/gowtham/camunda_workflow/delegate/CheckCreditDelegate.java`
+
+2. **`processStartListener`** - Referenced in `loan-approval.bpmn`
+   - Should execute custom logic when the process starts
+   - Implementation location: `src/main/java/io/github/gowtham/camunda_workflow/delegate/ProcessStartListener.java`
+
+### Recommended Next Steps
+1. Implement the missing delegates mentioned above
+2. Add error handling and validation in existing delegates
+3. Create a REST endpoint to trigger the `loan-approval-enterprise` process
+4. Add process instance monitoring and logging
+5. Implement email notifications upon task completion
+6. Add user role-based access control (RBAC) for tasks
 
 ---
 
