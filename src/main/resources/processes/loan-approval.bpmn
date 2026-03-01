@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn" exporter="Camunda Modeler" exporterVersion="5.44.0">
-  <bpmn:process id="loan-approval-enterprise" name="Loan Approval Process" isExecutable="true">
+  <bpmn:process id="loan-approval-enterprise" name="Loan Approval enterprise Process" isExecutable="true">
     <bpmn:extensionElements>
       <camunda:executionListener delegateExpression="${processStartListener}" event="start" />
     </bpmn:extensionElements>
@@ -21,7 +21,7 @@
     <bpmn:sequenceFlow id="Flow_ManualReview" name="Score &#62; 600" sourceRef="Gateway_ScoreCheck" targetRef="Activity_ReviewLoan">
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${creditScore &gt; 600}</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
-    <bpmn:userTask id="Activity_ReviewLoan" name="Manual Loan Review">
+    <bpmn:userTask id="Activity_ReviewLoan" name="Manual Loan Review" camunda:candidateGroups="underwriters">
       <bpmn:incoming>Flow_ManualReview</bpmn:incoming>
       <bpmn:outgoing>Flow_3</bpmn:outgoing>
     </bpmn:userTask>
@@ -44,7 +44,7 @@
     <bpmn:sequenceFlow id="Flow_Declined" name="No" sourceRef="Gateway_Approval" targetRef="EndEvent_Declined">
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${approved == false}</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="Flow_AutoDecline" name="Score &#60;= 600" sourceRef="Gateway_ScoreCheck" />
+    <bpmn:sequenceFlow id="Flow_AutoDecline" name="Score &#60;= 600" sourceRef="Gateway_ScoreCheck" targetRef="EndEvent_Declined" />
   </bpmn:process>
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
     <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="loan-approval-enterprise">
@@ -116,6 +116,14 @@
         <di:waypoint x="852" y="260" />
         <bpmndi:BPMNLabel>
           <dc:Bounds x="748" y="200" width="15" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_AutoDecline_di" bpmnElement="Flow_AutoDecline">
+        <di:waypoint x="450" y="145" />
+        <di:waypoint x="450" y="260" />
+        <di:waypoint x="852" y="260" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="456" y="200" width="67" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>

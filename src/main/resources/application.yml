@@ -16,8 +16,8 @@ camunda:
 spring:
   datasource:
     url: jdbc:postgresql://localhost:5432/camunda_db
-    username: ${userName}
-    password: ${password}
+    username: postgres
+    password: gowtham
     driver-class-name: org.postgresql.Driver
 
 #spring:
