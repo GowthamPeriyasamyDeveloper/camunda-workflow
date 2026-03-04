@@ -19,51 +19,6 @@ This application provides a complete workflow automation solution built on top o
 - **Maven**
 
 ---
-
-## 🏗️ Architecture & Components
-
-### Project Structure
-
-```
-camunda-workflow/
-├── src/main/java/io/github/gowtham/camunda_workflow/
-│   ├── CamundaWorkflowApplication.java       # Spring Boot main application
-│   ├── controller/
-│   │   ├── ExpenseController.java            # Expense workflow REST API
-│   │   └── LoanController.java               # Loan workflow REST API
-│   ├── delegate/
-│   │   ├── VerifyApplicantDelegate.java      # Loan applicant verification
-│   │   └── DisburseLoanDelegate.java         # Loan disbursement service
-│   └── dto/
-│       └── ExpenseRequest.java               # Expense request data model
-├── src/main/resources/
-│   ├── application.yml                       # Application configuration
-│   └── processes/
-│       ├── expense-approval-process.bpmn     # Expense workflow definition
-│       ├── loan-approval-gateway.bpmn        # Loan workflow with gateway
-│       └── loan-approval.bpmn                # Enterprise loan approval flow
-├── target/                                   # Compiled output
-│   └── camunda-workflow-0.0.1-SNAPSHOT.jar  # Built JAR file
-└── pom.xml                 
-                             
-```
-
-### Core Components
-
-#### 1. **REST Controllers**
-- **ExpenseController** (`/expense/*`): Initiates expense approval workflows
-- **LoanController** (`/loan/*`): Initiates loan application workflows
-
-#### 2. **Java Delegates**
-Custom service task implementations that execute business logic:
-- **VerifyApplicantDelegate**: Verifies loan applicant information and sets approval status
-- **DisburseLoanDelegate**: Executes loan disbursement logic
-
-#### 3. **Data Transfer Objects (DTOs)**
-- **ExpenseRequest**: Encapsulates employee name and expense amount for API requests
-
----
-
 ## 📊 Workflow Processes
 
 ### 1. Expense Approval Process (`expense-approval-process.bpmn`)
@@ -109,7 +64,7 @@ Start → Verify Applicant → Manager Approval → Approval Gateway → (Disbur
 
 ---
 
-### 3. **Enterprise Loan Approval Process** (`loan-approval.bpmn`)
+### 3. **Enterprise Loan Approval Process** (`loan-approval.bpmn`) ✅
 
 **Flow:**
 ```
@@ -117,8 +72,9 @@ Start → Check Credit Score → Score Gateway → (Manual Review OR Auto Declin
 ```
 
 **Details:**
-- **Check Credit Score** (Service Task): Validates applicant credit score
-  - *Note: This references `${checkCreditDelegate}` which is not currently implemented*
+- **Check Credit Score** (Service Task): Validates applicant credit score using `${checkCreditDelegate}`
+  - Generates a random credit score between 0-800
+  - Sets the `creditScore` process variable
 - **Score Gateway**: Conditional routing based on credit score
   - If `creditScore > 600`: Routes to Manual Review
   - If `creditScore ≤ 600`: Auto-declines the application
@@ -127,10 +83,9 @@ Start → Check Credit Score → Score Gateway → (Manual Review OR Auto Declin
 - **End Events**: Loan Approved or Loan Declined
 
 **Process Variables:**
-- `creditScore` (Integer): Applicant credit score
+- `applicantName` (String): Loan applicant name
+- `creditScore` (Integer): Applicant credit score (0-800)
 - `approved` (Boolean): Final approval decision
-
-**Note:** This is an alternative workflow that provides a more sophisticated loan approval process with automatic credit score validation. It is currently not activated by any REST endpoint. To use it, you would need to implement the `checkCreditDelegate` and create a REST controller endpoint to trigger this process with key `loan-approval-enterprise`.
 
 ---
 
@@ -247,7 +202,7 @@ The application will start on **http://localhost:8080**
 
 ### Expense Workflow
 
-#### **POST /expense/start**
+#### **POST /api/expense/start**
 Starts a new expense approval process.
 
 **Request Body:**
@@ -260,7 +215,7 @@ Starts a new expense approval process.
 
 **cURL Example:**
 ```bash
-curl -X POST http://localhost:8080/expense/start \
+curl -X POST http://localhost:8080/api/expense/start \
   -H "Content-Type: application/json" \
   -d '{"employeeName":"John Doe","amount":7500}'
 ```
@@ -278,8 +233,8 @@ Expense Process Started
 
 ### Loan Workflow
 
-#### **POST /loan/start**
-Starts a new loan approval process.
+#### **POST /api/loan/start**
+Starts a new loan approval process (basic workflow).
 
 **Request Parameters:**
 | Parameter | Type   | Required | Description        |
@@ -288,7 +243,7 @@ Starts a new loan approval process.
 
 **cURL Example:**
 ```bash
-curl -X POST "http://localhost:8080/loan/start?name=Jane+Smith"
+curl -X POST "http://localhost:8080/api/loan/start?name=Jane+Smith"
 ```
 
 **Response:**
@@ -301,6 +256,39 @@ Process Started
 2. Manager approval task
 3. Approval decision gateway
 4. Loan disbursal (if approved)
+
+---
+
+#### **POST /api/loan/enterprise/start**
+Starts the enterprise loan approval process with credit score validation.
+
+**Request Parameters:**
+| Parameter | Type   | Required | Description           |
+|-----------|--------|----------|-----------------------|
+| applicantName | String | Yes   | Loan applicant name   |
+
+**cURL Example:**
+```bash
+curl -X POST "http://localhost:8080/api/loan/enterprise/start?applicantName=Siva"
+```
+
+**Response:**
+```
+Process started! ID: <process-instance-id>
+```
+
+**Process Flow:**
+1. Credit score validation (via `CheckCreditDelegate`)
+2. Score-based gateway routing
+   - If score > 600: Manual review by loan officer
+   - If score ≤ 600: Automatic decline
+3. Final approval/rejection decision
+4. Process completion
+
+**Example Response:**
+```
+Process started! ID: aaffc205-17e1-11eb-adc1-0242ac120002
+```
 
 ---
 
@@ -435,7 +423,7 @@ camunda:
 
 1. **Start process:**
    ```bash
-   curl -X POST http://localhost:8080/expense/start \
+   curl -X POST http://localhost:8080/api/expense/start \
      -H "Content-Type: application/json" \
      -d '{"employeeName":"Alice Johnson","amount":7500}'
    ```
@@ -450,11 +438,11 @@ camunda:
 
 ---
 
-### Test Loan Approval Workflow
+### Test Loan Approval Workflow (Basic)
 
 1. **Start process:**
    ```bash
-   curl -X POST "http://localhost:8080/loan/start?name=Bob+Brown"
+   curl -X POST "http://localhost:8080/api/loan/start?name=Bob+Brown"
    ```
 
 2. **Monitor in Cockpit:**
@@ -470,162 +458,41 @@ camunda:
 
 ---
 
-## 🔧 Extending the Application
+### Test Enterprise Loan Approval Workflow (Credit-Based)
 
-### Adding Custom Delegates
-
-1. Create a new class implementing `JavaDelegate`:
-
-```java
-@Component("customDelegate")
-public class CustomDelegate implements JavaDelegate {
-    @Override
-    public void execute(DelegateExecution execution) throws Exception {
-        // Custom business logic
-        execution.setVariable("result", "processed");
-    }
-}
-```
-
-2. Reference in BPMN process:
-```xml
-<bpmn:serviceTask id="customTask" camunda:delegateExpression="${customDelegate}" />
-```
-
-### Adding New Workflows
-
-1. Design BPMN process in Camunda Modeler
-2. Save to `src/main/resources/processes/`
-3. Create REST endpoint in appropriate controller
-4. Start process by key using `RuntimeService`
-
-### Activating the Enterprise Loan Process
-
-To use the Enterprise Loan Approval Process (`loan-approval-enterprise`), follow these steps:
-
-1. **Implement CheckCreditDelegate:**
-   ```java
-   @Component("checkCreditDelegate")
-   public class CheckCreditDelegate implements JavaDelegate {
-       @Override
-       public void execute(DelegateExecution execution) throws Exception {
-           String applicantName = (String) execution.getVariable("name");
-           // Add logic to fetch credit score from external system
-           int creditScore = 750; // Example score
-           execution.setVariable("creditScore", creditScore);
-           System.out.println("Credit score for " + applicantName + ": " + creditScore);
-       }
-   }
-   ```
-
-2. **Add endpoint to LoanController:**
-   ```java
-   @PostMapping("/enterprise-start")
-   public String startEnterpriseProcess(@RequestParam String name) {
-       runtimeService.startProcessInstanceByKey("loan-approval-enterprise", 
-           Map.of("name", name));
-       return "Enterprise Loan Process Started";
-   }
-   ```
-
-3. **Call the new endpoint:**
+1. **Start process:**
    ```bash
-   curl -X POST "http://localhost:8080/loan/enterprise-start?name=Jane+Doe"
+   curl -X POST "http://localhost:8080/api/loan/enterprise/start?applicantName=John+Doe"
    ```
 
-4. **Monitor in Camunda Cockpit** for the workflow execution
+2. **Capture the process ID from response:**
+   ```
+   Process started! ID: 9e5f3b8a-a1c2-11ed-afa1-0242ac110002
+   ```
+
+3. **Open Camunda Cockpit:** http://localhost:8080/camunda/app/cockpit
+
+4. **Monitor the process execution:**
+   - Check Credit Score task executes automatically
+   - Observe `creditScore` variable (0-800 random value)
+   - Process routes based on score:
+     - **Score > 600**: Routes to "Manual Loan Review" (user task)
+       - Open Tasklist and complete the review task
+       - Set `approved` variable to true/false
+     - **Score ≤ 600**: Routes directly to "Loan Declined" end event
+
+5. **Verify final outcome:**
+   - If approved: Process completes with "Loan Approved" event
+   - If declined: Process completes with "Loan Declined" event
 
 ---
-
-## 🐛 Troubleshooting
-
-### Issue: Database Connection Failed
-
-**Error:**
-```
-org.postgresql.util.PSQLException: Connection to localhost:5432 refused
-```
-
-**Solutions:**
-- Ensure PostgreSQL is running: `psql --version`
-- Verify database exists: `psql -U postgres -c "\l"`
-- Check environment variables are set correctly
-- Verify connection URL in `application.yml`
-
----
-
-### Issue: Camunda Tables Not Created
-
-**Error:**
-```
-Caused by: org.h2.jdbc.JdbcSQLException: Table "ACT_ID_USER" not found
-```
-
-**Solutions:**
-- Spring Boot should auto-create Camunda tables on first run
-- If not created, check database user permissions
-- Verify `spring-boot-starter-web` and Camunda starter dependencies are in `pom.xml`
-
----
-
-### Issue: Admin Login Fails
-
-**Error:**
-```
-Login failed - Invalid credentials
-```
-
-**Solutions:**
-- Default credentials are `demo / demo`
-- Check `application.yml` for custom credentials
-- Clear browser cache and try again
-
----
-
-### Issue: Process Not Starting
-
-**Error:**
-```
-Unknown process definition key: 'process-key'
-```
-
-**Solutions:**
-- Verify BPMN file exists in `src/main/resources/processes/`
-- Check `process id` in BPMN matches the key used in REST call
-- Rebuild and restart: `mvn clean spring-boot:run`
-
----
-
 ## 📝 Available BPMN Processes
 
 | Process ID | File | Description | Status |
 |-----------|------|-------------|--------|
-| `expense-approval-process` | expense-approval-process.bpmn | Multi-level expense approval with conditional routing based on amount | Active |
-| `loan-process` | loan-approval-gateway.bpmn | Loan approval with verification and disbursement via delegates | Active |
-| `loan-approval-enterprise` | loan-approval.bpmn | Advanced loan approval with credit score check and manual review | Defined (Not actively triggered) |
-
----
-
-## 🚧 Future Enhancements & Missing Implementations
-
-The following features are defined in the BPMN processes but not yet fully implemented:
-
-### Missing Delegates
-1. **`checkCreditDelegate`** - Referenced in `loan-approval.bpmn`
-   - Should validate credit scores and set `creditScore` variable
-   - Implementation location: `src/main/java/io/github/gowtham/camunda_workflow/delegate/CheckCreditDelegate.java`
-
-2. **`processStartListener`** - Referenced in `loan-approval.bpmn`
-   - Should execute custom logic when the process starts
-   - Implementation location: `src/main/java/io/github/gowtham/camunda_workflow/delegate/ProcessStartListener.java`
-
-### Recommended Next Steps
-1. Implement the missing delegates mentioned above
-2. Add error handling and validation in existing delegates
-3. Create a REST endpoint to trigger the `loan-approval-enterprise` process
-4. Add process instance monitoring and logging
-5. Implement email notifications upon task completion
-6. Add user role-based access control (RBAC) for tasks
+| `expense-approval-process` | expense-approval-process.bpmn | Multi-level expense approval with conditional routing based on amount | Active ✅ |
+| `loan-process` | loan-approval-gateway.bpmn | Loan approval with verification and disbursement via delegates | Active ✅ |
+| `loan-approval-enterprise` | loan-approval.bpmn | Advanced loan approval with credit score check and manual review | Active ✅ |
 
 ---
 

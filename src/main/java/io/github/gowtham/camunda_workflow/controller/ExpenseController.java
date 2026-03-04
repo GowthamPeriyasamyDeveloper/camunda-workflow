@@ -8,18 +8,19 @@ import java.util.HashMap;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/expense")
+@RequestMapping("/api/expense")
 public class ExpenseController {
 
     private final RuntimeService runtimeService;
 
-    public ExpenseController(RuntimeService runtimeService) {
+    public ExpenseController(RuntimeService runtimeService)
+    {
         this.runtimeService = runtimeService;
     }
 
     @PostMapping("/start")
-    public String startExpenseProcess(@RequestBody ExpenseRequest request) {
-
+    public String startExpenseProcess(@RequestBody ExpenseRequest request)
+    {
         Map<String, Object> variables = new HashMap<>();
         variables.put("employeeName", request.employeeName());
         variables.put("amount", request.amount());
