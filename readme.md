@@ -120,62 +120,47 @@ git clone <repository-url>
 cd camunda-workflow
 ```
 
-### Step 2: Database Configuration
+### Step 2: Choose a Spring Profile
 
-#### Option A: PostgreSQL (Production/Recommended)
+The application uses Spring profiles so that **no database credentials are stored in source control**.
 
-1. **Create database and user:**
+| Profile | Database | When to use |
+|---------|----------|-------------|
+| `dev` (default) | In-memory **H2** | Local development & quick demos. Zero setup; data is wiped on restart. |
+| `prod` | **PostgreSQL** | Persistent storage. Credentials come from environment variables. |
+
+#### Option A: `dev` profile (default — nothing to configure)
+
+Just run the app (see Step 4). It starts on H2 with the H2 console at
+`http://localhost:8080/h2-console`.
+
+#### Option B: `prod` profile (PostgreSQL)
+
+1. **Create the database:**
    ```sql
    CREATE DATABASE camunda_db;
-   CREATE USER camunda_user WITH PASSWORD 'camunda_password';
-   GRANT ALL PRIVILEGES ON DATABASE camunda_db TO camunda_user;
    ```
 
-2. **Set environment variables:**
-   
+2. **Provide credentials via environment variables** (never hard-code them):
+
    **Windows (PowerShell):**
    ```powershell
-   $env:userName = "camunda_user"
-   $env:password = "camunda_password"
+   $env:SPRING_PROFILES_ACTIVE = "prod"
+   $env:DB_URL      = "jdbc:postgresql://localhost:5432/camunda_db"
+   $env:DB_USERNAME = "postgres"
+   $env:DB_PASSWORD = "<your-password>"
    ```
-   
-   **Windows (Command Prompt):**
-   ```cmd
-   set userName=camunda_user
-   set password=camunda_password
-   ```
-   
+
    **Linux/macOS (Bash):**
    ```bash
-   export userName=camunda_user
-   export password=camunda_password
+   export SPRING_PROFILES_ACTIVE=prod
+   export DB_URL=jdbc:postgresql://localhost:5432/camunda_db
+   export DB_USERNAME=postgres
+   export DB_PASSWORD=<your-password>
    ```
 
-3. **Update `application.yml` if needed:**
-   ```yaml
-   spring:
-     datasource:
-       url: jdbc:postgresql://localhost:5432/camunda_db
-       username: ${userName}
-       password: ${password}
-       driver-class-name: org.postgresql.Driver
-   ```
-
-#### Option B: H2 (Development Only)
-
-Uncomment the H2 configuration in `application.yml`:
-```yaml
-spring:
-  datasource:
-    url: jdbc:h2:mem:camunda-db
-    driverClassName: org.h2.Driver
-    username: sa
-    password:
-  h2:
-    console:
-      enabled: true
-      path: /h2-console
-```
+   The Camunda admin credentials can likewise be overridden with
+   `CAMUNDA_ADMIN_USER` / `CAMUNDA_ADMIN_PASSWORD` (default `demo` / `demo`).
 
 ### Step 3: Build the Application
 
@@ -189,12 +174,28 @@ mvn clean install
 mvn spring-boot:run
 ```
 
+This starts on the default `dev` profile (H2). To run against PostgreSQL,
+set the environment variables from Step 2 first, or pass the profile explicitly:
+
+```bash
+mvn spring-boot:run -Dspring-boot.run.profiles=prod
+```
+
 Or run the compiled JAR:
 ```bash
 java -jar target/camunda-workflow-0.0.1-SNAPSHOT.jar
 ```
 
 The application will start on **http://localhost:8080**
+
+### Running the Tests
+
+The process tests use JUnit 5 + [camunda-bpm-assert](https://github.com/camunda/camunda-bpm-assert)
+against an in-memory H2 engine — no database or running server required:
+
+```bash
+mvn test
+```
 
 ---
 
@@ -288,6 +289,77 @@ Process started! ID: <process-instance-id>
 **Example Response:**
 ```
 Process started! ID: aaffc205-17e1-11eb-adc1-0242ac120002
+```
+
+---
+
+### Task Management API
+
+Drive user tasks (approve / reject) over REST without opening the Camunda
+Tasklist UI.
+
+#### **GET /api/tasks**
+List open user tasks, newest first. Optionally filter by process instance.
+
+```bash
+curl http://localhost:8080/api/tasks
+curl "http://localhost:8080/api/tasks?processInstanceId=<id>"
+```
+
+**Response:**
+```json
+[
+  {
+    "id": "6bdb128f-...",
+    "name": "Manager Approval",
+    "assignee": null,
+    "processInstanceId": "6bd8a188-...",
+    "processDefinitionId": "expense-approval-process:1:...",
+    "taskDefinitionKey": "managerApproval",
+    "created": "2026-01-01T10:00:00.000+00:00"
+  }
+]
+```
+
+#### **GET /api/tasks/{id}/variables**
+Return the process variables visible to a task.
+
+```bash
+curl http://localhost:8080/api/tasks/<taskId>/variables
+```
+
+#### **POST /api/tasks/{id}/complete**
+Complete a task, optionally setting variables that drive the next gateway.
+
+```bash
+# Approve a loan review
+curl -X POST http://localhost:8080/api/tasks/<taskId>/complete \
+  -H "Content-Type: application/json" \
+  -d '{"approved": true}'
+```
+
+Returns **404** if the task does not exist (or was already completed).
+
+#### **POST /api/tasks/{id}/claim?userId={user}**
+Assign a task to a user.
+
+```bash
+curl -X POST "http://localhost:8080/api/tasks/<taskId>/claim?userId=demo"
+```
+
+**Example: drive an expense end-to-end via REST**
+```bash
+# 1. Start (amount > 5000 routes to Director)
+curl -X POST http://localhost:8080/api/expense/start \
+  -H "Content-Type: application/json" -d '{"employeeName":"Alice","amount":7500}'
+
+# 2. Find the Manager Approval task and complete it
+curl http://localhost:8080/api/tasks
+curl -X POST http://localhost:8080/api/tasks/<managerTaskId>/complete -d '{}'
+
+# 3. The token moves to Director Approval — complete it to finish
+curl http://localhost:8080/api/tasks
+curl -X POST http://localhost:8080/api/tasks/<directorTaskId>/complete -d '{}'
 ```
 
 ---
