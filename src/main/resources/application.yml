@@ -5,6 +5,11 @@ spring:
     # Default to the in-memory "dev" profile so the app runs with zero setup.
     # Override with SPRING_PROFILES_ACTIVE=prod (or -Dspring.profiles.active=prod).
     active: ${SPRING_PROFILES_ACTIVE:dev}
+  jpa:
+    hibernate:
+      # Hibernate manages our business tables; Camunda manages its own schema.
+      ddl-auto: update
+    open-in-view: false
 
 server:
   port: ${SERVER_PORT:8080}

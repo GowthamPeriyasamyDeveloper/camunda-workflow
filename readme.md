@@ -15,6 +15,7 @@ This application provides a complete workflow automation solution built on top o
 - **Java 17**
 - **Spring Boot 2.7.18**
 - **Camunda BPM 7.19.0**
+- **Spring Data JPA** (persists business records: loan applications, expense claims)
 - **PostgreSQL** (with H2 support for development)
 - **Maven**
 
@@ -361,6 +362,65 @@ curl -X POST http://localhost:8080/api/tasks/<managerTaskId>/complete -d '{}'
 curl http://localhost:8080/api/tasks
 curl -X POST http://localhost:8080/api/tasks/<directorTaskId>/complete -d '{}'
 ```
+
+---
+
+### Business Query API
+
+Beyond Camunda's own process state, the app persists **business records** to the
+database via Spring Data JPA and keeps them in step with the workflow. This gives
+a durable, queryable view of outcomes (e.g. "all approved loans") that outlives
+the process instance.
+
+| Entity | Table | Populated by | Status lifecycle |
+|--------|-------|--------------|------------------|
+| `LoanApplication` | `loan_application` | Enterprise loan process (`/api/loan/enterprise/start`) | `RECEIVED → UNDER_REVIEW → APPROVED` / `DECLINED` |
+| `ExpenseClaim` | `expense_claim` | Expense process (`/api/expense/start`) | `SUBMITTED → UNDER_REVIEW → APPROVED` |
+
+The records are updated automatically by process delegates and execution/task
+listeners as each instance advances (credit check, approval, decline).
+
+#### **GET /api/loans**
+List loan applications, newest first. Optionally filter by status
+(`RECEIVED`, `UNDER_REVIEW`, `APPROVED`, `DECLINED`).
+
+```bash
+curl http://localhost:8080/api/loans
+curl "http://localhost:8080/api/loans?status=APPROVED"
+```
+
+**Response:**
+```json
+[
+  {
+    "id": 3,
+    "applicantName": "Arjun",
+    "processInstanceId": "5747994c-...",
+    "creditScore": 785,
+    "status": "UNDER_REVIEW",
+    "createdAt": "2026-01-01T10:00:00Z",
+    "updatedAt": "2026-01-01T10:00:00Z"
+  }
+]
+```
+
+#### **GET /api/loans/{id}**
+Fetch one loan application by database id (404 if not found).
+
+#### **GET /api/expenses**
+List expense claims, newest first. Optionally filter by status
+(`SUBMITTED`, `UNDER_REVIEW`, `APPROVED`).
+
+```bash
+curl http://localhost:8080/api/expenses
+curl "http://localhost:8080/api/expenses?status=APPROVED"
+```
+
+#### **GET /api/expenses/{id}**
+Fetch one expense claim by database id (404 if not found).
+
+> Note: the basic loan process (`/api/loan/start`) is a minimal demo and is not
+> persisted; only the enterprise loan process writes `LoanApplication` records.
 
 ---
 
