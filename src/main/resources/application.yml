@@ -1,32 +1,20 @@
+spring:
+  application:
+    name: camunda-workflow
+  profiles:
+    # Default to the in-memory "dev" profile so the app runs with zero setup.
+    # Override with SPRING_PROFILES_ACTIVE=prod (or -Dspring.profiles.active=prod).
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+
 server:
-  port: 8080
+  port: ${SERVER_PORT:8080}
 
 camunda:
   bpm:
     admin-user:
-      id: demo
-      password: demo
+      id: ${CAMUNDA_ADMIN_USER:demo}
+      password: ${CAMUNDA_ADMIN_PASSWORD:demo}
     filter:
       create: All tasks
     metrics:
       enabled: false
-    database:
-      type: postgres
-
-spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/camunda_db
-    username: postgres
-    password: gowtham
-    driver-class-name: org.postgresql.Driver
-
-#spring:
-#  datasource:
-#    url: jdbc:h2:mem:camunda-db
-#    driverClassName: org.h2.Driver
-#    username: sa
-#    password:
-#  h2:
-#    console:
-#      enabled: true
-#      path: /h2-console

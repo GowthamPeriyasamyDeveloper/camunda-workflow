@@ -1,0 +1,18 @@
+# Production profile: PostgreSQL. Credentials are read from environment
+# variables only  nothing sensitive is committed to source control.
+#
+# Required environment variables:
+#   DB_URL       e.g. jdbc:postgresql://localhost:5432/camunda_db
+#   DB_USERNAME  database user
+#   DB_PASSWORD  database password
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/camunda_db}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+
+camunda:
+  bpm:
+    database:
+      type: postgres
