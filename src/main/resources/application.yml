@@ -10,6 +10,18 @@ spring:
       # Hibernate manages our business tables; Camunda manages its own schema.
       ddl-auto: update
     open-in-view: false
+  mvc:
+    pathmatch:
+      # springdoc 1.x needs the classic matcher on Spring Boot 2.6+.
+      matching-strategy: ant_path_matcher
+
+# OpenAPI / Swagger UI (springdoc). Docs: /v3/api-docs  UI: /swagger-ui.html
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+  packages-to-scan: io.github.gowtham.camunda_workflow.controller
 
 server:
   port: ${SERVER_PORT:8080}

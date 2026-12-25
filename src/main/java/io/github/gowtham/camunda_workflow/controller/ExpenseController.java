@@ -2,6 +2,8 @@ package io.github.gowtham.camunda_workflow.controller;
 
 import io.github.gowtham.camunda_workflow.dto.ExpenseRequest;
 import io.github.gowtham.camunda_workflow.service.ExpenseClaimService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.camunda.bpm.engine.RuntimeService;
 import org.camunda.bpm.engine.runtime.ProcessInstance;
 import org.springframework.web.bind.annotation.*;
@@ -9,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
 import java.util.Map;
 
+@Tag(name = "Expense process", description = "Start the expense approval workflow")
 @RestController
 @RequestMapping("/api/expense")
 public class ExpenseController {
@@ -21,6 +24,7 @@ public class ExpenseController {
         this.expenseClaimService = expenseClaimService;
     }
 
+    @Operation(summary = "Start an expense approval process and persist the claim")
     @PostMapping("/start")
     public String startExpenseProcess(@RequestBody ExpenseRequest request) {
         Map<String, Object> variables = new HashMap<>();

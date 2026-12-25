@@ -16,6 +16,7 @@ This application provides a complete workflow automation solution built on top o
 - **Spring Boot 2.7.18**
 - **Camunda BPM 7.19.0**
 - **Spring Data JPA** (persists business records: loan applications, expense claims)
+- **springdoc-openapi / Swagger UI** (interactive, self-documenting API)
 - **PostgreSQL** (with H2 support for development)
 - **Maven**
 
@@ -201,6 +202,20 @@ mvn test
 ---
 
 ## 🔌 API Endpoints
+
+### Interactive API docs (Swagger UI)
+
+Once the app is running, explore and **try every endpoint from the browser**:
+
+| Resource | URL |
+|----------|-----|
+| Swagger UI | http://localhost:8080/swagger-ui.html |
+| OpenAPI 3 document (JSON) | http://localhost:8080/v3/api-docs |
+
+The documentation is generated from the controllers by
+[springdoc-openapi](https://springdoc.org/), so it always matches the code.
+Endpoints are grouped by tag (Expense/Loan process, Tasks, and the loan/expense
+query APIs). The reference below mirrors what Swagger UI shows.
 
 ### Expense Workflow
 
