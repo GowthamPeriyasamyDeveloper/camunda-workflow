@@ -32,12 +32,18 @@
     </bpmn:exclusiveGateway>
     <bpmn:sequenceFlow id="Flow_3" sourceRef="Activity_ReviewLoan" targetRef="Gateway_Approval" />
     <bpmn:endEvent id="EndEvent_Approved" name="Loan Approved">
+      <bpmn:extensionElements>
+        <camunda:executionListener delegateExpression="${loanOutcomeListener}" event="start" />
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_Approved</bpmn:incoming>
     </bpmn:endEvent>
     <bpmn:sequenceFlow id="Flow_Approved" name="Yes" sourceRef="Gateway_Approval" targetRef="EndEvent_Approved">
       <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">${approved == true}</bpmn:conditionExpression>
     </bpmn:sequenceFlow>
     <bpmn:endEvent id="EndEvent_Declined" name="Loan Declined">
+      <bpmn:extensionElements>
+        <camunda:executionListener delegateExpression="${loanOutcomeListener}" event="start" />
+      </bpmn:extensionElements>
       <bpmn:incoming>Flow_Declined</bpmn:incoming>
       <bpmn:incoming>Flow_AutoDecline</bpmn:incoming>
     </bpmn:endEvent>

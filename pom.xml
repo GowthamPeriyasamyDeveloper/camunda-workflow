@@ -36,6 +36,12 @@
             <artifactId>spring-boot-starter-jdbc</artifactId>
         </dependency>
 
+        <!-- Persists business entities (loan applications, expense claims) alongside Camunda. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-jpa</artifactId>
+        </dependency>
+
 
         <!-- H2 powers the default 'dev' profile and the test suite (in-memory, zero setup). -->
         <dependency>
