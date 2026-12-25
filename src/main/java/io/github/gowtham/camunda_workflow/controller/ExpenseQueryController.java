@@ -3,6 +3,8 @@ package io.github.gowtham.camunda_workflow.controller;
 import io.github.gowtham.camunda_workflow.domain.ExpenseStatus;
 import io.github.gowtham.camunda_workflow.dto.ExpenseClaimDto;
 import io.github.gowtham.camunda_workflow.service.ExpenseClaimService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,6 +18,7 @@ import java.util.List;
 /**
  * Read-only query API over persisted expense claims.
  */
+@Tag(name = "Expense queries", description = "Query persisted expense claims")
 @RestController
 @RequestMapping("/api/expenses")
 public class ExpenseQueryController {
@@ -30,6 +33,7 @@ public class ExpenseQueryController {
      * List expense claims, newest first. Optionally filter by status.
      * Example: GET /api/expenses         GET /api/expenses?status=APPROVED
      */
+    @Operation(summary = "List expense claims, newest first (optional status filter)")
     @GetMapping
     public List<ExpenseClaimDto> list(@RequestParam(required = false) ExpenseStatus status) {
         var claims = (status == null)
@@ -39,6 +43,7 @@ public class ExpenseQueryController {
     }
 
     /** Fetch one expense claim by its database id; 404 if not found. */
+    @Operation(summary = "Fetch one expense claim by id (404 if missing)")
     @GetMapping("/{id}")
     public ExpenseClaimDto get(@PathVariable Long id) {
         return expenseClaimService.findById(id)
