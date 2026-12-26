@@ -1,15 +1,24 @@
 # Camunda Workflow Application
 
-A Spring Boot application that leverages **Camunda BPM** (Business Process Management) to orchestrate and automate complex business workflows. This project demonstrates the implementation of two primary workflow systems: **Expense Approval Process** and **Loan Approval Process**.
+[![CI](https://github.com/GowthamPeriyasamyDeveloper/camunda-workflow/actions/workflows/ci.yml/badge.svg)](https://github.com/GowthamPeriyasamyDeveloper/camunda-workflow/actions/workflows/ci.yml)
+
+A hands-on **learning project** for **Camunda 7** (embedded BPM engine) with **Spring Boot**.
+It implements three small workflows — **Expense Approval**, **Basic Loan Approval** and
+**Enterprise Loan Approval** — to build a solid foundation in BPMN and the Camunda Java API,
+and to serve as a quick revision guide before interviews.
+
+> 📌 Short on time? Jump to [Concepts Covered](#-concepts-covered) and
+> [Interview Quick Revision](#-interview-quick-revision).
 
 ## 🎯 Project Overview
 
-This application provides a complete workflow automation solution built on top of the Camunda workflow engine, integrated seamlessly with Spring Boot. It enables organizations to:
+What the project demonstrates:
 
-- Automate expense approval workflows with role-based decision gateways
-- Manage loan applications with credit verification and approval processes
-- Track and monitor all workflow executions in real-time
-- Execute service tasks and delegate logic through custom Java components
+- Exclusive gateways driven by process variables (amount, credit score, approval flag)
+- Service tasks implemented as Spring-bean `JavaDelegate`s
+- User tasks completed via Camunda Tasklist **or** a custom REST API
+- Task and execution listeners that keep a JPA business record in sync with the process
+- Process unit tests with `camunda-bpm-assert`
 
 **Key Technologies:**
 - **Java 17**
@@ -18,7 +27,25 @@ This application provides a complete workflow automation solution built on top o
 - **Spring Data JPA** (persists business records: loan applications, expense claims)
 - **springdoc-openapi / Swagger UI** (interactive, self-documenting API)
 - **PostgreSQL** (with H2 support for development)
-- **Maven**
+- **Maven**, **GitHub Actions** (CI: build + tests on every push/PR)
+
+### Project Structure
+
+```
+src/main/java/io/github/gowtham/camunda_workflow/
+├── controller/   REST endpoints: start processes, manage tasks, query business records
+├── delegate/     JavaDelegates behind BPMN service tasks (credit check, verify, disburse)
+├── listener/     Task/execution listeners that update business records
+├── domain/       JPA entities (LoanApplication, ExpenseClaim) + status enums
+├── dto/          Request/response objects
+├── repository/   Spring Data JPA repositories
+├── service/      Business logic for the persisted records
+└── config/       OpenAPI (Swagger) configuration
+src/main/resources/
+├── processes/    BPMN files (auto-deployed by the Camunda Spring Boot starter)
+└── application*.yml   Base config + dev (H2) / prod (PostgreSQL) profiles
+src/test/java/    Process tests (camunda-bpm-assert) + persistence test
+```
 
 ---
 ## 📊 Workflow Processes
@@ -38,6 +65,8 @@ Start → Manager Approval → Amount Gateway → (Finance Approval OR Director 
 - **Finance Approval**: Reviews and approves expenses ≤ 5000
 - **Director Approval**: Reviews and approves expenses > 5000
 - **End Event**: Expense approval process completes
+- **Task listener** (`expenseOutcomeListener`, on `complete`): updates the `ExpenseClaim` status
+- The gateway uses a **default flow** (Finance), so it never gets stuck when the condition is false
 
 **Process Variables:**
 - `employeeName` (String): Name of the employee submitting expense
@@ -53,8 +82,8 @@ Start → Verify Applicant → Manager Approval → Approval Gateway → (Disbur
 ```
 
 **Details:**
-- **Verify Applicant** (Service Task): Validates applicant information and sets `approved` flag
-- **Manager Approval** (User Task): Manager reviews and approves/rejects the loan
+- **Verify Applicant** (Service Task): Logs the applicant and sets `approved = true` (placeholder logic)
+- **Manager Approval** (User Task): Manager reviews the loan; to reject, complete the task with `{"approved": false}`
 - **Approval Gateway**: Routes based on approval decision
   - If `approved == true`: Routes to Disburse Loan
   - If `approved == false`: Routes to Rejected End event
@@ -75,18 +104,21 @@ Start → Check Credit Score → Score Gateway → (Manual Review OR Auto Declin
 
 **Details:**
 - **Check Credit Score** (Service Task): Validates applicant credit score using `${checkCreditDelegate}`
-  - Generates a random credit score between 0-800
+  - Generates a random credit score from 0 to 799 (`(int)(Math.random() * 800)`)
   - Sets the `creditScore` process variable
 - **Score Gateway**: Conditional routing based on credit score
   - If `creditScore > 600`: Routes to Manual Review
-  - If `creditScore ≤ 600`: Auto-declines the application
-- **Manual Loan Review** (User Task): Officer reviews and decides on approval
-- **Approval Decision Gateway**: Routes based on review decision
+  - Otherwise (**default flow**): Auto-declines the application
+- **Manual Loan Review** (User Task): Assigned to **candidate group `underwriters`** — any member can claim it
+- **Approval Decision Gateway**: Routes based on the `approved` variable set when completing the review
 - **End Events**: Loan Approved or Loan Declined
+- **Execution listeners**: `processStartListener` (process start) creates the `LoanApplication`
+  record; `loanOutcomeListener` (on each end event) marks it `APPROVED` / `DECLINED`
+- Started with a **business key** (the applicant name)
 
 **Process Variables:**
 - `applicantName` (String): Loan applicant name
-- `creditScore` (Integer): Applicant credit score (0-800)
+- `creditScore` (Integer): Applicant credit score (0-799)
 - `approved` (Boolean): Final approval decision
 
 ---
@@ -118,7 +150,7 @@ Before running the application, ensure you have the following installed:
 ### Step 1: Clone the Repository
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/GowthamPeriyasamyDeveloper/camunda-workflow.git
 cd camunda-workflow
 ```
 
@@ -337,6 +369,13 @@ curl "http://localhost:8080/api/tasks?processInstanceId=<id>"
 ]
 ```
 
+#### **GET /api/tasks/{id}**
+Fetch a single task by id (404 if not found).
+
+```bash
+curl http://localhost:8080/api/tasks/<taskId>
+```
+
 #### **GET /api/tasks/{id}/variables**
 Return the process variables visible to a task.
 
@@ -371,11 +410,13 @@ curl -X POST http://localhost:8080/api/expense/start \
 
 # 2. Find the Manager Approval task and complete it
 curl http://localhost:8080/api/tasks
-curl -X POST http://localhost:8080/api/tasks/<managerTaskId>/complete -d '{}'
+curl -X POST http://localhost:8080/api/tasks/<managerTaskId>/complete \
+  -H "Content-Type: application/json" -d '{}'
 
 # 3. The token moves to Director Approval — complete it to finish
 curl http://localhost:8080/api/tasks
-curl -X POST http://localhost:8080/api/tasks/<directorTaskId>/complete -d '{}'
+curl -X POST http://localhost:8080/api/tasks/<directorTaskId>/complete \
+  -H "Content-Type: application/json" -d '{}'
 ```
 
 ---
@@ -478,7 +519,14 @@ Password: demo
 
 ## 📊 Database Schema
 
-Camunda automatically creates the following key tables in PostgreSQL:
+Camunda automatically creates its schema in whichever database the active profile uses
+(H2 for `dev`, PostgreSQL for `prod`). Hibernate creates the business tables
+(`loan_application`, `expense_claim`) alongside them.
+
+**Inspecting the tables on the `dev` profile:** open http://localhost:8080/h2-console and
+connect with JDBC URL `jdbc:h2:mem:camunda-db`, user `sa`, empty password.
+
+Key Camunda tables:
 
 ### Runtime Tables (Active Processes)
 - **act_ru_execution**: Current process executions and instances
@@ -527,40 +575,24 @@ SELECT * FROM act_hi_taskinst;
 
 | Property | Default | Description |
 |----------|---------|-------------|
-| `server.port` | 8080 | Application server port |
-| `camunda.bpm.admin-user.id` | demo | Default admin username |
-| `camunda.bpm.admin-user.password` | demo | Default admin password |
-| `camunda.bpm.filter.create` | All tasks | Default task filter |
+| `spring.profiles.active` | `dev` (env `SPRING_PROFILES_ACTIVE`) | Selects H2 (`dev`) or PostgreSQL (`prod`) |
+| `server.port` | 8080 (env `SERVER_PORT`) | Application server port |
+| `camunda.bpm.admin-user.id` | demo (env `CAMUNDA_ADMIN_USER`) | Default admin username |
+| `camunda.bpm.admin-user.password` | demo (env `CAMUNDA_ADMIN_PASSWORD`) | Default admin password |
+| `camunda.bpm.filter.create` | All tasks | Creates a Tasklist filter showing all tasks |
 | `camunda.bpm.metrics.enabled` | false | Process metrics tracking |
-| `camunda.bpm.database.type` | postgres | Database type |
-| `spring.datasource.url` | - | PostgreSQL connection URL |
-| `spring.datasource.username` | - | Database user (env var) |
-| `spring.datasource.password` | - | Database password (env var) |
+| `spring.jpa.hibernate.ddl-auto` | update | Hibernate manages the business tables |
 
-### Customizing Application Configuration
+Profile-specific settings:
 
-**Change server port:**
-```yaml
-server:
-  port: 9090
-```
+| Property | `dev` (`application-dev.yml`) | `prod` (`application-prod.yml`) |
+|----------|------------------------------|---------------------------------|
+| `camunda.bpm.database.type` | `h2` | `postgres` |
+| `spring.datasource.url` | `jdbc:h2:mem:camunda-db` | env `DB_URL` (default `jdbc:postgresql://localhost:5432/camunda_db`) |
+| `spring.datasource.username` / `password` | `sa` / empty | env `DB_USERNAME` / `DB_PASSWORD` |
 
-**Enable metrics:**
-```yaml
-camunda:
-  bpm:
-    metrics:
-      enabled: true
-```
-
-**Change admin credentials:**
-```yaml
-camunda:
-  bpm:
-    admin-user:
-      id: admin
-      password: securepassword
-```
+Tests use `src/test/resources/application-test.yml` with `history-level: full`, so
+`camunda-bpm-assert` can inspect completed activities.
 
 ---
 
@@ -621,12 +653,13 @@ camunda:
 
 4. **Monitor the process execution:**
    - Check Credit Score task executes automatically
-   - Observe `creditScore` variable (0-800 random value)
+   - Observe `creditScore` variable (0-799 random value)
    - Process routes based on score:
-     - **Score > 600**: Routes to "Manual Loan Review" (user task)
-       - Open Tasklist and complete the review task
-       - Set `approved` variable to true/false
-     - **Score ≤ 600**: Routes directly to "Loan Declined" end event
+     - **Score > 600**: Routes to "Manual Loan Review" (user task, candidate group `underwriters`)
+       - Claim and complete the review task (Tasklist "All tasks" filter, or the Task API)
+       - Set `approved` variable to true/false, e.g.
+         `curl -X POST http://localhost:8080/api/tasks/<taskId>/complete -H "Content-Type: application/json" -d '{"approved": true}'`
+     - **Score ≤ 600**: Routes directly to "Loan Declined" end event (the gateway's default flow)
 
 5. **Verify final outcome:**
    - If approved: Process completes with "Loan Approved" event
@@ -643,22 +676,115 @@ camunda:
 
 ---
 
+## 🧠 Concepts Covered
+
+Use this table to map each Camunda concept to the place in the code where it's used.
+
+| Concept | Where in this project | One-line takeaway |
+|---------|----------------------|-------------------|
+| Embedded engine + Spring Boot starter | `pom.xml`, `application.yml` | Engine runs inside the app, shares its DataSource and transactions; BPMN files in `processes/` auto-deploy |
+| Service task via `JavaDelegate` | `delegate/CheckCreditDelegate` etc. | Synchronous Java code run by the engine thread |
+| `delegateExpression` vs `class` | `camunda:delegateExpression="${checkCreditDelegate}"` | Expression resolves a **Spring bean** (dependency injection works); `class` creates a new instance |
+| Exclusive (XOR) gateway | `amountGateway`, `Gateway_ScoreCheck`, `Gateway_Approval` | First outgoing flow whose condition is true is taken |
+| Default flow | `default="flow3"`, `default="Flow_AutoDecline"` | Taken when no condition matches; without it the engine throws an exception |
+| Process variables | `amount`, `creditScore`, `approved` | Passed at start or task completion and read by gateway conditions (JUEL `${...}`) |
+| User task + candidate group | `Activity_ReviewLoan` (`underwriters`) | Task waits (wait state) until a user claims and completes it |
+| Task API (`TaskService`) | `controller/TaskController` | `createTaskQuery()`, `claim()`, `complete(id, vars)` |
+| Starting processes (`RuntimeService`) | `LoanController`, `ExpenseController` | `startProcessInstanceByKey(key, businessKey, vars)` |
+| Business key | Enterprise loan (applicant name) | Your domain id on the instance, used for correlation and search |
+| Task listener | `listener/ExpenseOutcomeListener` (`complete`) | Hooks into task lifecycle: create / assignment / complete / delete |
+| Execution listener | `ProcessStartListener`, `LoanOutcomeListener` | Hooks into `start` / `end` / `take` of activities and the process |
+| Engine state vs business data | `domain/`, `repository/`, `/api/loans` | Keep business records in your own tables; engine runtime data is deleted when the instance ends |
+| Runtime vs history tables | `ACT_RU_*` vs `ACT_HI_*` | Runtime = active only; history = audit trail, depends on history level |
+| Process testing | `src/test/...ProcessTest.java` | `camunda-bpm-assert`: `assertThat(pi).isWaitingAt("...")`, `.hasPassed(...)`, `.isEnded()` |
+
+---
+
+## 🎤 Interview Quick Revision
+
+**What is a wait state? Where does a transaction end?**
+The engine runs synchronously in the caller's thread until it reaches a wait state, such as
+a user task, a message or timer event, or an async continuation. It then commits the
+transaction. If a delegate throws an exception, everything since the last wait state is
+rolled back.
+
+**What do `asyncBefore` / `asyncAfter` do?**
+They create a transaction boundary: the engine commits and the **job executor** continues
+in another thread. This is used to isolate failing service tasks, enable retries, or return
+quickly to the caller.
+
+**What is an incident?**
+A failed job that has run out of retries (default 3). It appears in Cockpit, where you can
+fix the cause and retry.
+
+**What is the difference between a `JavaDelegate` and an external task?**
+A delegate runs inside the engine's JVM and transaction. An external task is published to a
+topic; workers (any language) fetch and lock it, then complete it over REST. External tasks
+are better for decoupling and scaling, and they are the main pattern in Camunda 8.
+
+**What happens when a Java exception and a BPMN error occur?**
+A Java exception rolls back the transaction or creates an incident; it is a technical
+failure. Throwing `BpmnError` is caught by an error boundary event and modeled as a
+business outcome.
+
+**What is the difference between exclusive, parallel and inclusive gateways?**
+An exclusive gateway takes one path. A parallel gateway takes all paths and its join waits
+for all of them. An inclusive gateway takes every path whose condition is true, and its join
+waits for the activated ones.
+
+**What is the difference between an assignee, a candidate user and a candidate group?**
+An assignee is the single owner of the task. Candidate users and groups can see the task and
+claim it, which turns them into the assignee.
+
+**What are the history levels?**
+`none`, `activity`, `audit` (the default) and `full`. Higher levels give you more audit data
+but slow the engine down and grow the database. This project's tests use `full`.
+
+**How do you version a process definition?**
+Each changed deployment creates a new version. New instances use the latest version;
+running instances stay on their original version unless you migrate them.
+
+**What is message correlation?**
+`runtimeService.createMessageCorrelation("msg").processInstanceBusinessKey(key).correlate()`
+wakes up an instance that is waiting at a message event.
+
+### Camunda 7 vs Camunda 8
+
+| | Camunda 7 (this project) | Camunda 8 |
+|---|---|---|
+| Engine | Java library, embedded or standalone, relational DB | **Zeebe**: distributed, event-streamed, no relational DB |
+| Service tasks | `JavaDelegate` or external tasks | **Job workers** only (similar to external tasks) |
+| Transactions | Shares the app's DB transaction | No shared transaction; workers must be idempotent |
+| Expressions | JUEL `${...}` | FEEL `=...` |
+| Status | Community Edition end-of-life (Oct 2025); Enterprise support continues | Actively developed |
+
+Why this project uses Camunda 7: the embedded engine with Spring Boot is the simplest way to
+learn BPMN fundamentals, and many existing enterprise systems still run on it. Moving to
+Camunda 8 mainly means replacing delegates with job workers and JUEL with FEEL.
+
+---
+
+## ⚠️ Known Limitations (by design, for learning)
+
+- The credit score is **random**; there is no real credit bureau integration.
+- `VerifyApplicantDelegate` always sets `approved = true`.
+- The expense process has **no rejection path**: every approval task leads to approval.
+- The basic loan process (`/api/loan/start`) is not persisted.
+- There is no authentication on the custom REST API, and the Camunda admin defaults to `demo` / `demo`.
+- Runs on Spring Boot 2.7 / Camunda 7.19. Both are past their open-source support windows; a
+  natural next step is upgrading to Spring Boot 3 / Camunda 7.2x (Jakarta) or migrating to Camunda 8.
+
+---
+
 ## 📚 Additional Resources
 
 - [Camunda BPM Documentation](https://docs.camunda.org/manual/7.19/)
 - [Spring Boot Integration Guide](https://docs.camunda.org/manual/7.19/reference/deployment/spring-boot-starter/)
 - [BPMN 2.0 Specification](https://www.omg.org/spec/BPMN/2.0/)
 - [Camunda Modeler](https://camunda.com/download/modeler/) - Visual process designer
+- [Camunda Community Forum](https://forum.camunda.io/)
+- [camunda-bpm-assert](https://github.com/camunda/camunda-bpm-assert) - Process testing assertions
 
 ---
 
-## ✉️ Support
-
-For questions or issues related to this application, please refer to:
-- Camunda Community Forum: https://forum.camunda.org/
-- Spring Boot Documentation: https://spring.io/projects/spring-boot
-- Project Issues/Discussions (if using version control)
-
----
-
-**Last Updated:** March 2026
+**Last Updated:** December 2026
